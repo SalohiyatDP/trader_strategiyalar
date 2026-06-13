@@ -5,11 +5,11 @@ atrPeriod   = input.int(10, "ATR Period", minval=1, group="⚙️ Supertrend")
 factor      = input.float(3.0, "Factor", minval=0.1, step=0.1, group="⚙️ Supertrend")
 ema20Length = input.int(20, "EMA 20 Length", minval=1, group="⚙️ Supertrend")
 
-maType            = input.string("EMA", "نوع المتوسط", options=["EMA", "SMA"], group="⚙️ Braid Filter")
-Period1           = input.int(3,  "الفترة الأولى",  group="⚙️ Braid Filter")
-Period2           = input.int(7,  "الفترة الثانية", group="⚙️ Braid Filter")
-Period3           = input.int(14, "الفترة الثالثة", group="⚙️ Braid Filter")
-PipsMinSepPercent = input.int(40, "الحد الأدنى للفصل % (حسب ATR)", group="⚙️ Braid Filter")
+maType            = input.string("EMA", "Oʻrtacha turi", options=["EMA", "SMA"], group="⚙️ Braid Filter")
+Period1           = input.int(3,  "Birinchi davr",  group="⚙️ Braid Filter")
+Period2           = input.int(7,  "Ikkinchi davr", group="⚙️ Braid Filter")
+Period3           = input.int(14, "Uchinchi davr", group="⚙️ Braid Filter")
+PipsMinSepPercent = input.int(40, "Minimal ajralish % (ATR boʻyicha)", group="⚙️ Braid Filter")
 
 lookBack   = input.int(100, "Calculated Bars", group="⚙️ HeatMap")
 displPf    = input.bool(true, "Profile", group="⚙️ HeatMap")
@@ -22,13 +22,13 @@ color maxColor  = input.color(color.orange, "Max Point Liquidity", inline="maxp"
 
 pvtLength = input.int(20, "Pivot Length", minval=1, group="⚙️ Pivot")
 
-// ========== إعدادات المؤشر الثاني ==========
-sdLength2  = input.int(14, "طول Supply/Demand", group="⚙️ مؤشر ثاني")
-rsi2Upper  = input.int(55, "حد RSI أعلى", minval=1, maxval=100, group="⚙️ مؤشر ثاني")
-rsi2Lower  = input.int(45, "حد RSI أدنى", minval=1, maxval=100, group="⚙️ مؤشر ثاني")
-tblSize2   = input.string("Normal", "حجم النص",
+// ========== 2-indikator sozlamalari ==========
+sdLength2  = input.int(14, "Supply/Demand uzunligi", group="⚙️ 2-indikator")
+rsi2Upper  = input.int(55, "RSI yuqori chegara", minval=1, maxval=100, group="⚙️ 2-indikator")
+rsi2Lower  = input.int(45, "RSI quyi chegara", minval=1, maxval=100, group="⚙️ 2-indikator")
+tblSize2   = input.string("Normal", "Matn oʻlchami",
              options=["Tiny", "Small", "Normal", "Large"],
-             group="⚙️ مؤشر ثاني")
+             group="⚙️ 2-indikator")
 
 getSize(s) =>
     s == "Tiny" ? size.tiny : s == "Small" ? size.small : s == "Normal" ? size.normal : size.large
@@ -45,7 +45,7 @@ formatBigNum(val) =>
     else
         str.tostring(val, "#")
 
-// ========== حسابات المؤشر الثاني ==========
+// ========== 2-indikator hisoblari ==========
 demandPressure2 = close > open ? (close - open) * volume : 0.0
 supplyPressure2 = close < open ? (open - close) * volume : 0.0
 avgDemand2      = ta.sma(demandPressure2, sdLength2)
@@ -77,7 +77,7 @@ isCall     = BraidColor == color.green
 isPut      = BraidColor == color.red
 isSideways = not isCall and not isPut
 
-combinedText  = bull and isCall ? "صاعد" : not bull and isPut ? "هابط" : not bull and isSideways ? "عرضي هابط" : bull and isSideways ? "عرضي صاعد" : "انتبه"
+combinedText  = bull and isCall ? "Koʻtariluvchi" : not bull and isPut ? "Tushuvchi" : not bull and isSideways ? "Yon (tushish)" : bull and isSideways ? "Yon (koʻtarilish)" : "Diqqat"
 combinedColor = bull and isCall ? color.new(color.green, 40) : not bull and isPut ? color.new(color.red, 40) : not bull and isSideways ? color.new(color.red, 60) : bull and isSideways ? color.new(color.green, 60) : color.new(color.yellow, 40)
 
 
@@ -89,7 +89,7 @@ var label bearLabel = na
 if bull and not bull[1]
     if not na(bearLabel)
         label.delete(bearLabel)
-    bullLabel := label.new(bar_index, supertrend, "إيجابي",
+    bullLabel := label.new(bar_index, supertrend, "Ijobiy",
                            style=label.style_label_up,
                            color=color.new(color.green, 80),
                            textcolor=color.green,
@@ -98,7 +98,7 @@ if bull and not bull[1]
 if not bull and bull[1]
     if not na(bullLabel)
         label.delete(bullLabel)
-    bearLabel := label.new(bar_index, supertrend, "سلبي",
+    bearLabel := label.new(bar_index, supertrend, "Salbiy",
                            style=label.style_label_down,
                            color=color.new(color.red, 80),
                            textcolor=color.red,
@@ -320,12 +320,12 @@ if barstate.islast
 
 // ─── Data Table Settings ──────────────────────────────────────────────────────
 var G4 = "Data Table"
-dtbChk   = input.bool(true, "تفعيل الجدول؟", group = G4)
-dtbLoc   = input.string("top_left", "الموقع",
+dtbChk   = input.bool(true, "Jadvalni yoqish?", group = G4)
+dtbLoc   = input.string("top_left", "Joylashuv",
            ["top_right","middle_right","bottom_right","top_center","middle_center",
             "bottom_center","top_left","middle_left","bottom_left"], group = G4)
 dtbBgClr = input.color(color.new(color.black, 40), "BG", group = G4)
-lookback = input.int(20, "عدد الشموع للحساب", minval = 1, maxval = 200, group = G4)
+lookback = input.int(20, "Hisob uchun shamlar soni", minval = 1, maxval = 200, group = G4)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 formatVolume(float vol) =>
@@ -340,7 +340,7 @@ formatVolume(float vol) =>
     else
         str.tostring(math.round(vol, 2))
 
-// ─── الحساب الصحيح بـ math.sum داخل request.security ─────────────────────────
+// ─── To'g'ri hisob: request.security ichida math.sum ─────────────────────────
 calcBotCol(string tf, int lb) =>
     [botVol, colVol] = request.security(syminfo.tickerid, tf, [
          math.sum(close >= open ? volume : 0.0, lb),
@@ -348,15 +348,15 @@ calcBotCol(string tf, int lb) =>
          ], lookahead = barmerge.lookahead_off)
     [nz(botVol), nz(colVol)]
 
-// الأطر المطلوبة (بدون 4 ساعات)
-[bot1H, col1H] = calcBotCol("60",  lookback)  // 1 ساعة
-[bot15, col15] = calcBotCol("15",  lookback)  // 15 دقيقة
-[bot5,  col5]  = calcBotCol("5",   lookback)  // 5 دقائق
+// Kerakli freymlar (4 soatsiz)
+[bot1H, col1H] = calcBotCol("60",  lookback)  // 1 soat
+[bot15, col15] = calcBotCol("15",  lookback)  // 15 daqiqa
+[bot5,  col5]  = calcBotCol("5",   lookback)  // 5 daqiqa
 
-// ─── المجاميع المطلوبة ───────────────────────────────────────────────────────
-totalUp   = bot1H + bot15 + bot5      // مجموع الصعود
-totalDown = col1H + col15 + col5      // مجموع الهبوط
-netResult = totalUp - totalDown       // النتيجة (الصافي)
+// ─── Kerakli yigʻindilar ───────────────────────────────────────────────────────
+totalUp   = bot1H + bot15 + bot5      // koʻtarilish yigʻindisi
+totalDown = col1H + col15 + col5      // tushish yigʻindisi
+netResult = totalUp - totalDown       // natija (sof)
 
 // ─── Vol Tracker Table ────────────────────────────────────────────────────────
 var table dtb = na
@@ -365,7 +365,7 @@ if barstate.islast and dtbChk
     if not na(dtb)
         dtb.delete()
 
-    // جدول: 3 أعمدة × 4 صفوف (هيدر + 3 صفوف للمجاميع) - تم تصغير حجم الخط
+    // Jadval: 3 ustun × 4 qator (sarlavha + yigʻindilar uchun 3 qator) - shrift kichraytirildi
     dtb := table.new(dtbLoc, 3, 4,
              bgcolor      = dtbBgClr,
              border_color = color.new(color.white, 75),
@@ -376,29 +376,29 @@ if barstate.islast and dtbChk
     hBg  = color.new(color.black, 55)
     hClr = color.new(color.white, 5)
 
-    // ─── هيدر (تم تصغير النص إلى tiny) ───────────────────────────────────────
-    dtb.cell(0, 0, "البيان", text_color = hClr, bgcolor = hBg, text_size = size.tiny)
-    dtb.cell(1, 0, "القيمة", text_color = hClr, bgcolor = hBg, text_size = size.tiny)
-    dtb.cell(2, 0, "الاتجاه", text_color = hClr, bgcolor = hBg, text_size = size.tiny)
+    // ─── Sarlavha (matn tiny ga kichraytirildi) ───────────────────────────
+    dtb.cell(0, 0, "Koʻrsatkich", text_color = hClr, bgcolor = hBg, text_size = size.tiny)
+    dtb.cell(1, 0, "Qiymat", text_color = hClr, bgcolor = hBg, text_size = size.tiny)
+    dtb.cell(2, 0, "Yoʻnalish", text_color = hClr, bgcolor = hBg, text_size = size.tiny)
 
-    // ─── مجموع الصعود (تم تصغير النص إلى tiny) ───────────────────────────────
+    // ─── Koʻtarilish yigʻindisi (matn tiny ga kichraytirildi) ───────────────────────────
     upBg = color.new(#1B5E20, 65)
-    dtb.cell(0, 1,  " صعود ", text_color = color.new(#4CAF50, 0), bgcolor = color.new(color.gray, 75), text_size = size.tiny)
+    dtb.cell(0, 1,  " Oʻsish ", text_color = color.new(#4CAF50, 0), bgcolor = color.new(color.gray, 75), text_size = size.tiny)
     dtb.cell(1, 1, formatVolume(totalUp), text_color = color.new(#00BFFF, 0), bgcolor = upBg, text_size = size.tiny)
     dtb.cell(2, 1, "↑", text_color = color.new(#4CAF50, 0), bgcolor = color.new(color.gray, 75), text_size = size.tiny)
 
-    // ─── مجموع الهبوط (تم تصغير النص إلى tiny) ───────────────────────────────
+    // ─── Tushish yigʻindisi (matn tiny ga kichraytirildi) ───────────────────────────
     downBg = color.new(#B71C1C, 65)
-    dtb.cell(0, 2,  " هبوط ", text_color = color.new(#F44336, 0), bgcolor = color.new(color.gray, 75), text_size = size.tiny)
+    dtb.cell(0, 2,  " Tushish ", text_color = color.new(#F44336, 0), bgcolor = color.new(color.gray, 75), text_size = size.tiny)
     dtb.cell(1, 2, formatVolume(totalDown), text_color = color.new(#FF69B4, 0), bgcolor = downBg, text_size = size.tiny)
     dtb.cell(2, 2, "↓", text_color = color.new(#F44336, 0), bgcolor = color.new(color.gray, 75), text_size = size.tiny)
 
-    // ─── النتيجة (الصافي) (تم تصغير النص إلى tiny) ───────────────────────────
+    // ─── Natija (sof) (matn tiny ga kichraytirildi) ───────────────────────────
     resultBg = netResult >= 0 ? color.new(#1B5E20, 65) : color.new(#B71C1C, 65)
     resultArrow = netResult >= 0 ? "↑" : "↓"
     resultColor = netResult >= 0 ? color.new(#4CAF50, 0) : color.new(#F44336, 0)
     
-    dtb.cell(0, 3,  " صافي ", text_color = color.new(#d3c945, 0), bgcolor = color.new(color.gray, 75), text_size = size.tiny)
+    dtb.cell(0, 3,  " Sof ", text_color = color.new(#d3c945, 0), bgcolor = color.new(color.gray, 75), text_size = size.tiny)
     dtb.cell(1, 3, formatVolume(math.abs(netResult)), text_color = resultColor, bgcolor = resultBg, text_size = size.tiny)
     dtb.cell(2, 3, resultArrow, text_color = resultColor, bgcolor = color.new(color.gray, 75), text_size = size.tiny)
     
@@ -547,33 +547,33 @@ type orderblock
 // =====================
 // INPUTS - fmfmf16
 // =====================
-settings_panel  = 'لوحة التحكم ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
-show_indicator  = input.bool(true, '👁 إظهار المؤشر كاملاً', group = settings_panel)
+settings_panel  = 'Boshqaruv paneli ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+show_indicator  = input.bool(true, '👁 Indikatorni toʻliq koʻrsatish', group = settings_panel)
 
-settings_tf     = 'لوحة الفريمات ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
-selected_tf     = input.string('240', 'الفريم الزمني', options = ['60', '240', 'D'], group = settings_tf)
+settings_tf     = 'Freymlar paneli ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+selected_tf     = input.string('240', 'Vaqt freymi', options = ['60', '240', 'D'], group = settings_tf)
 
-settings_targets = 'الأهداف ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
-fib_line_style  = input.string('⎯⎯⎯', 'نمط الخطوط', options = ['⎯⎯⎯', '----', '····'], group = settings_targets)
-fib_label_size  = input.string(size.small, 'حجم الأسعار', options = [size.tiny, size.small, size.normal, size.large], group = settings_targets)
-show_prices_lbl = input.bool(true, 'إظهار الأسعار', group = settings_targets)
+settings_targets = 'Maqsadlar ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+fib_line_style  = input.string('⎯⎯⎯', 'Chiziqlar uslubi', options = ['⎯⎯⎯', '----', '····'], group = settings_targets)
+fib_label_size  = input.string(size.small, 'Narx oʻlchami', options = [size.tiny, size.small, size.normal, size.large], group = settings_targets)
+show_prices_lbl = input.bool(true, 'Narxlarni koʻrsatish', group = settings_targets)
 
-settings_tools  = 'الأدوات ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
-showFVG         = input.bool(true,  'إظهار صناديق سيولة',         group = settings_tools)
-maxBoxes        = input.int(1, 'عدد صناديق سيولة', minval=1, maxval=10, group = settings_tools)
-showOB          = input.bool(true,  'إظهار مناطق العرض والطلب',   group = settings_tools)
-int zigzagLen        = input.int(9, 'طول الزجزاج', group = settings_tools)
-int numberObShow     = input.int(1, 'عدد مناطق العرض والطلب', minval=1, maxval=10, group = settings_tools)
-color bearishOrderblockColor = input.color(color.new(#f36767, 54), title='لون منطقة العرض', group = settings_tools)
-color bullishOrderblockColor = input.color(color.new(#a8f373, 61), title='لون منطقة الطلب', group = settings_tools)
-showTrendLines  = input.bool(true,  'إظهار خطوط الاتجاه',         group = settings_tools)
-show_daily_sr   = input.bool(true,  'إظهار الدعم والمقاومة',      group = settings_tools)
+settings_tools  = 'Asboblar ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+showFVG         = input.bool(true,  'Likvidlik qutilarini koʻrsatish',         group = settings_tools)
+maxBoxes        = input.int(1, 'Likvidlik qutilari soni', minval=1, maxval=10, group = settings_tools)
+showOB          = input.bool(true,  'Supply va Demand zonalarini koʻrsatish',   group = settings_tools)
+int zigzagLen        = input.int(9, 'Zigzag uzunligi', group = settings_tools)
+int numberObShow     = input.int(1, 'Supply/Demand zonalari soni', minval=1, maxval=10, group = settings_tools)
+color bearishOrderblockColor = input.color(color.new(#f36767, 54), title='Supply zona rangi', group = settings_tools)
+color bullishOrderblockColor = input.color(color.new(#a8f373, 61), title='Demand zona rangi', group = settings_tools)
+showTrendLines  = input.bool(true,  'Trend chiziqlarini koʻrsatish',         group = settings_tools)
+show_daily_sr   = input.bool(true,  'Qoʻllab va qarshilikni koʻrsatish',      group = settings_tools)
 
-settings_sr_lines = 'خطوط الدعم والمقاومة ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
-sr_line_style_input = input.string('----', 'نمط خطوط الدعم/المقاومة', options = ['⎯⎯⎯', '----', '····'], group = settings_sr_lines)
-sr_line_width_input = input.int(1, 'سماكة الخطوط', minval=1, maxval=4, group = settings_sr_lines)
-sr_label_size_input = input.string(size.tiny, 'حجم الملصقات', options = [size.tiny, size.small, size.normal, size.large], group = settings_sr_lines)
-sr_extend_right     = input.bool(false, 'تمديد الخطوط يميناً', group = settings_sr_lines)
+settings_sr_lines = 'Qoʻllab va qarshilik chiziqlari ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+sr_line_style_input = input.string('----', 'Qoʻllab/qarshilik chiziqlari uslubi', options = ['⎯⎯⎯', '----', '····'], group = settings_sr_lines)
+sr_line_width_input = input.int(1, 'Chiziqlar qalinligi', minval=1, maxval=4, group = settings_sr_lines)
+sr_label_size_input = input.string(size.tiny, 'Yorliqlar oʻlchami', options = [size.tiny, size.small, size.normal, size.large], group = settings_sr_lines)
+sr_extend_right     = input.bool(false, 'Chiziqlarni oʻngga choʻzish', group = settings_sr_lines)
 
 settings_autofibo = 'Auto Fibonacci ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
 FPeriod = input.int(85, title='Fibo Period', group=settings_autofibo)
@@ -739,9 +739,9 @@ getTargetLabel(float level, float price, bool show_price) =>
     if level == 0
         txt := 'Open'
     else if level == 0.25
-        txt := 'دخول كول'
+        txt := 'Long kirish'
     else if level == -0.25
-        txt := 'دخول بوت'
+        txt := 'Short kirish'
     else if level > 0
         txt := 'T' + str.tostring(math.round(math.abs(level) / 0.25))
     else
@@ -915,8 +915,8 @@ selected_high = request.security(syminfo.tickerid, selected_tf, high[1], lookahe
 selected_low  = request.security(syminfo.tickerid, selected_tf, low[1],  lookahead = barmerge.lookahead_on)
 selected_mid  = (selected_high + selected_low) / 2
 
-tf_name = selected_tf == "60"  ? "ساعة"    :
-          selected_tf == "240" ? "4 ساعات" : "يوم"
+tf_name = selected_tf == "60"  ? "soat"    :
+          selected_tf == "240" ? "4 soat" : "kun"
 
 var line  daily_resistanceLine  = na
 var line  daily_supportLine     = na
@@ -940,9 +940,9 @@ if barstate.islast
         daily_resistanceLine  := line.new(lx, selected_high, rx, selected_high, color=daily_resistance_color, width=sr_line_width_input, style=sr_style, extend=ext_mode)
         daily_supportLine     := line.new(lx, selected_low,  rx, selected_low,  color=daily_support_color,    width=sr_line_width_input, style=sr_style, extend=ext_mode)
         daily_midLine         := line.new(lx, selected_mid,  rx, selected_mid,  color=daily_midline_color,    width=sr_line_width_input, style=sr_style, extend=ext_mode)
-        daily_resistanceLabel := label.new(rx, selected_high, "↑ مقاومة " + tf_name + "  " + str.tostring(selected_high, format.mintick), style=label.style_label_left, color=#00000000, textcolor=daily_resistance_color, size=sr_label_size_input)
-        daily_supportLabel    := label.new(rx, selected_low,  "↓ دعم "    + tf_name + "  " + str.tostring(selected_low,  format.mintick), style=label.style_label_left, color=#00000000, textcolor=daily_support_color,    size=sr_label_size_input)
-        daily_midLabel        := label.new(rx, selected_mid,  "◈ تمركز "  + tf_name + "  " + str.tostring(selected_mid,  format.mintick), style=label.style_label_left, color=#00000000, textcolor=daily_midline_color,    size=sr_label_size_input)
+        daily_resistanceLabel := label.new(rx, selected_high, "↑ Qarshilik " + tf_name + "  " + str.tostring(selected_high, format.mintick), style=label.style_label_left, color=#00000000, textcolor=daily_resistance_color, size=sr_label_size_input)
+        daily_supportLabel    := label.new(rx, selected_low,  "↓ Qoʻllab "    + tf_name + "  " + str.tostring(selected_low,  format.mintick), style=label.style_label_left, color=#00000000, textcolor=daily_support_color,    size=sr_label_size_input)
+        daily_midLabel        := label.new(rx, selected_mid,  "◈ Markaz "  + tf_name + "  " + str.tostring(selected_mid,  format.mintick), style=label.style_label_left, color=#00000000, textcolor=daily_midline_color,    size=sr_label_size_input)
 
 // =====================
 // FVG
@@ -990,7 +990,7 @@ if showFVG
             b.set_border_color(color.new(colDn, fvgtra))
             fvgDnAll.push(b)
             liqDnBox.push(box.new(liqL, top, rgt, bot, xloc=xloc.bar_time, border_color=color.new(color.white, 50), bgcolor=color.new(colDn, 50)))
-            liqDnLab.push(label.new(liqL, midY, text="سيولة", xloc=xloc.bar_time, color=#00000000, textcolor=color.white, style=label.style_label_right, size=size.small))
+            liqDnLab.push(label.new(liqL, midY, text="Likvidlik", xloc=xloc.bar_time, color=#00000000, textcolor=color.white, style=label.style_label_right, size=size.small))
             liqDnHit.push(false)
             liqDnVis.push(true)
     if newUp.size() > 0
@@ -1006,7 +1006,7 @@ if showFVG
             b.set_border_color(color.new(colUp, fvgtra))
             fvgUpAll.push(b)
             liqUpBox.push(box.new(liqL, top, rgt, bot, xloc=xloc.bar_time, border_color=color.new(color.white, 50), bgcolor=color.new(colUp, 50)))
-            liqUpLab.push(label.new(liqL, midY, text="سيولة", xloc=xloc.bar_time, color=#00000000, textcolor=color.white, style=label.style_label_right, size=size.small))
+            liqUpLab.push(label.new(liqL, midY, text="Likvidlik", xloc=xloc.bar_time, color=#00000000, textcolor=color.white, style=label.style_label_right, size=size.small))
             liqUpHit.push(false)
             liqUpVis.push(true)
     if fvgDnAll.size() > 0
@@ -1055,7 +1055,7 @@ if showFVG
             if not liqDnHit.get(i)
                 if close >= bot and close <= top
                     liqDnHit.set(i, true)
-                    ll.set_text("✓ تم سحب السيولة")
+                    ll.set_text("✓ Likvidlik yigʻildi")
                     ll.set_textcolor(color.yellow)
     if fvgUpAll.size() > 0
         for i = 0 to fvgUpAll.size() - 1
@@ -1075,7 +1075,7 @@ if showFVG
             if not liqUpHit.get(i)
                 if close >= bot and close <= top
                     liqUpHit.set(i, true)
-                    ll.set_text("✓ تم سحب السيولة")
+                    ll.set_text("✓ Likvidlik yigʻildi")
                     ll.set_textcolor(color.yellow)
     if closeOnly and barstate.islast
         if fvgDnAll.size() > 0
@@ -1304,7 +1304,7 @@ if array.size(bullishOrderblock) > 0
                 if showOB
                     testOB.block.set_bgcolor(bullishOrderblockColor)
                     testOB.block.set_border_color(color.new(#52ae10, 0))
-                    testOB.lbl.set_text("منطقة طلب")
+                    testOB.lbl.set_text("Demand zona")
                     testOB.lbl.set_x(time)
                     testOB.lbl.set_y(testOB.value + (atr / 2))
                     testOB.lbl.set_style(label.style_label_right)
@@ -1349,7 +1349,7 @@ if array.size(bearishOrderblock) > 0
                 if showOB
                     testOB.block.set_bgcolor(bearishOrderblockColor)
                     testOB.block.set_border_color(color.new(#cd1212, 0))
-                    testOB.lbl.set_text("منطقة عرض")
+                    testOB.lbl.set_text("Supply zona")
                     testOB.lbl.set_x(time)
                     testOB.lbl.set_y(testOB.value - (atr / 2))
                     testOB.lbl.set_style(label.style_label_right)
@@ -1420,15 +1420,15 @@ alertcondition(
      condition = array.size(bullishOrderblock) > 0 and
      close <= array.get(bullishOrderblock, array.size(bullishOrderblock) - 1).value + atr and
      close >= array.get(bullishOrderblock, array.size(bullishOrderblock) - 1).value,
-     title   = "🟢 إشارة طلب - ارتفاع محتمل",
-     message = "السعر وصل منطقة الطلب - توقع ارتفاع ▲")
+     title   = "🟢 Demand signali - koʻtarilish ehtimoli",
+     message = "Narx Demand zonasiga yetdi - koʻtarilish kutiladi ▲")
 
 alertcondition(
      condition = array.size(bearishOrderblock) > 0 and
      close >= array.get(bearishOrderblock, array.size(bearishOrderblock) - 1).value - atr and
      close <= array.get(bearishOrderblock, array.size(bearishOrderblock) - 1).value,
-     title   = "🔴 إشارة عرض - انخفاض محتمل",
-     message = "السعر وصل منطقة العرض - توقع انخفاض ▼")
+     title   = "🔴 Supply signali - tushish ehtimoli",
+     message = "Narx Supply zonasiga yetdi - tushish kutiladi ▼")
 
 // =====================
 // DYNAMIC VWAP LOGIC
