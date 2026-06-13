@@ -1,0 +1,101 @@
+
+//@version=6
+import yashgode9/signalLib_yashgode9/2 as signalLib
+
+indicator('Buy Sell V1', 'Buy Sell V1', overlay=true, format=format.price, max_labels_count=200, max_lines_count=50)
+
+// ========================================================================== //
+// ============================== INPUTS ==================================== //
+// ========================================================================== //
+
+// --- Engine Config ---
+DEPTH_ENGINE    = input.int(30, 'HIGH LOWER ZONE', minval=1, step=1, group='signalLib Config')
+DEVIATION_ENGINE= input.int(5,  'CANDLES ZONES',   minval=1, step=1, group='signalLib Config')
+BACKSTEP_ENGINE = input.int(5,  'MOVEMENT ZONE',   minval=2, step=1, group='signalLib Config')
+
+// --- Colors & Styling ---
+labelsTransp = input.int(0, 'Labels Transparency', minval=0, maxval=100, group='Labels')
+labelsize__0 = input.int(3, 'Label size', minval=1, maxval=5, group='Labels')
+
+buycolor  = input.color(color.rgb(25, 254, 0),    'Buy-Color',  group='Colors')
+sellcolor = input.color(color.rgb(254, 8, 0, 7),  'Sell-Color', group='Colors')
+buycolor1 = #000000
+sellcolor1= #000000
+
+// --- Toggles ---
+repaint = input.bool(true,  'Repaint Mode', group='Settings')
+extend  = input.bool(false, 'Extend Lines', group='Settings')
+
+// ========================================================================== //
+// =========================== INITIALIZATION =============================== //
+// ========================================================================== //
+
+labelsize = switch labelsize__0
+    1 => size.tiny
+    2 => size.small
+    3 => size.normal
+    4 => size.large
+    5 => size.huge
+
+// ========================================================================== //
+// ============================= MAIN LOGIC ================================= //
+// ========================================================================== //
+
+[direction, zee1, zee2] = signalLib.signalLib(low, high, DEPTH_ENGINE, DEVIATION_ENGINE, BACKSTEP_ENGINE)
+
+// Global Variables
+var float lastPoint = na
+var float field_1   = na
+var float field_2   = na
+var float field_3   = na
+
+string nowPoint = ''
+label pointLabel = na
+
+// Check for direction change
+bool dirChanged = ta.change(direction) != 0
+
+if dirChanged
+    field_1   := zee1.price
+    lastPoint := field_1[1]
+
+// ========================================================================== //
+// ============================== DRAWING =================================== //
+// ========================================================================== //
+
+if repaint
+    // Simplified logic: removed useless ternary checks
+    nowPoint := direction < 0 ? 'Buy' : 'Sell'
+    
+    // Fixed label.new signature using chart.point
+    lblColor     = color.new(direction < 0 ? buycolor : sellcolor, labelsTransp)
+    lblTextColor = color.new(direction > 0 ? buycolor1 : sellcolor1, labelsTransp)
+    lblStyle     = direction > 0 ? label.style_label_down : label.style_label_up
+    
+    pointLabel := label.new(point=zee2, text=nowPoint, color=lblColor, style=lblStyle, textcolor=lblTextColor, size=labelsize)
+
+    // Handle historical drawing cleanup
+    if direction == direction[1]
+        label.delete(pointLabel[1])
+else
+    if dirChanged
+        field_2  := zee2.price
+        field_3  := zee2.price
+        nowPoint := direction[1] < 0 ? 'Buy-point' : 'Sell-point'
+        
+        lblColor     = color.new(direction[1] < 0 ? buycolor : sellcolor, labelsTransp)
+        lblTextColor = color.new(direction[1] > 0 ? buycolor1 : sellcolor1, labelsTransp)
+        lblStyle     = direction[1] > 0 ? label.style_label_down : label.style_label_up
+        
+        pointLabel := label.new(point=zee2[1], text=nowPoint, color=lblColor, style=lblStyle, textcolor=lblTextColor, size=labelsize)
+
+// ========================================================================== //
+// =============================== ALERTS =================================== //
+// ========================================================================== //
+
+if dirChanged
+    if direction > 0
+        alert("Sell signal generated!!!", alert.freq_once_per_bar_close)
+    else
+        alert("Buy signal generated!!!", alert.freq_once_per_bar_close)
+
