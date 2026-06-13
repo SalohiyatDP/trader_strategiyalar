@@ -1,0 +1,878 @@
+//@version=6
+// ════════════════════════════════════════════════════════════════════════════
+//  KOMBINATSIYA — 4 ta indikator bitta scriptda (har biri alohida blok)
+//    1) Breakout Targets [AlgoAlpha]
+//    2) Supply Demand Fortress [fob]
+//    3) EQH/EQL Liquidity Zones [LuxAlgo]
+//    4) CRANK [HIGH VOLTAGE] — FXProSystems.com
+//
+//  ESLATMA: Pine Script bitta faylda faqat BITTA indicator() ga ruxsat beradi.
+//  Shuning uchun 4 ta script bitta indicator() ostida birlashtirildi. Nom
+//  to'qnashuvlari hal qilindi:
+//     - maxZones  -> sdf_maxZones (SDF) / eqh_maxZones (EQH)
+//     - bullColor -> eqh_bull (EQH) ; bearColor -> eqh_bear (EQH)
+//  Har bir blok mustaqil ishlaydi. Inputlar guruhlar bo'yicha ajratilgan.
+// ════════════════════════════════════════════════════════════════════════════
+indicator("COMBO: Breakout + S/D + EQH/EQL + CRANK", "COMBO 4-in-1", overlay = true, max_boxes_count = 500, max_labels_count = 500, max_lines_count = 500, behind_chart = false)
+
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║ BLOK 1 — Breakout Targets [AlgoAlpha]  (© AlgoAlpha, MPL 2.0)             ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+len = input.int(99, "Range Detection Period", group = "1) Breakout — Main", tooltip = "The period used to calculate the range for breakout detection.")
+overlap = not input.bool(true, "Prevent Overlap", group = "1) Breakout — Main", tooltip = "If enabled, prevents new boxes from overlapping with existing ones.")
+
+// Target Settings
+shw_TP1 = input.bool(true, title="Show Take Profit Levels", group="1) Breakout — Targets", tooltip = "Toggle visibility of take profit target levels.")
+atr_period = input.int(14, title="Volatility (ATR) period", minval=1, group="1) Breakout — Targets", tooltip = "Period for Average True Range (ATR) calculation used for volatility.")
+sl_multiplier = input.float(5, title="Stop Loss ATR Multiplier", minval=0.1, step=0.1, group="1) Breakout — Targets", tooltip = "Multiplier for ATR to calculate Stop Loss distance.")
+tp1_multiplier = input.float(0.5, title="TP1 Multiplier", minval=0.1, step=0.1, group="1) Breakout — Targets", tooltip = "Multiplier for risk distance to calculate Take Profit 1.")
+tp2_multiplier = input.float(1.0, title="TP2 Multiplier", minval=0.1, step=0.1, group="1) Breakout — Targets", tooltip = "Multiplier for risk distance to calculate Take Profit 2.")
+tp3_multiplier = input.float(1.5, title="TP3 Multiplier", minval=0.1, step=0.1, group="1) Breakout — Targets", tooltip = "Multiplier for risk distance to calculate Take Profit 3.")
+
+green = input.color(#00ffbb, title = "Bullish Colour", group = "1) Breakout — Appearance", tooltip = "Color used for bullish visuals and positive sentiment texts.")
+red   = input.color(#ff1100, title = "Bearish Colour", group = "1) Breakout — Appearance", tooltip = "Color used for bearish visuals and negative sentiment texts.")
+
+
+len_ = int(len/2)
+pivh = ta.pivothigh(len_, len_)
+pivl = ta.pivotlow(len_, len_)
+
+v1 = ta.wma(math.abs(close-open), len)
+v2 = ta.ema(math.abs(close-open), len)
+
+var boxes       = array.new_box()
+var boxes_u     = array.new_box()
+var boxes_l     = array.new_box()
+var centerLines = array.new_line()
+
+volatility = ta.atr(atr_period)
+
+var line entry_line = na
+var line sl_line = na
+var line tp1_line = na
+var line tp2_line = na
+var line tp3_line = na 
+var label entry_label = na
+var label sl_label = na
+var label tp1_label = na
+var label tp2_label = na
+var label tp3_label = na
+var linefill lf1 = na
+var linefill lf2 = na
+var int trade_dir = 0
+var bool tp3_hit = false
+
+// Get most recent pivots (occurrence 0)
+pivh_lvl_0 = ta.valuewhen(not na(pivh), high[len_], 0)
+pivh_index_0 = ta.valuewhen(not na(pivh), bar_index[len_], 0)
+
+pivl_lvl_0 = ta.valuewhen(not na(pivl), low[len_], 0)
+pivl_index_0 = ta.valuewhen(not na(pivl), bar_index[len_], 0)
+
+vola = ta.atr(len)/2
+
+var wede = 0
+
+if boxes.size() > 0
+    wede := boxes.first().get_right()
+
+ada = 0
+
+if ta.crossunder(v1, v2)
+    float h = na
+    float l = na
+    int start_idx = na
+    
+    // Determine closest pivot
+    if pivh_index_0 > pivl_index_0
+        // High is closer
+        h := pivh_lvl_0
+        start_idx := pivh_index_0
+        // Find lowest low since the pivot high
+        // Length must be at least 1
+        int dist = bar_index - start_idx
+        if dist > 0
+            float min_val = high
+            for i = 0 to dist - 1
+                min_val := math.min(min_val, low[i])
+            l := min_val
+    else
+        // Low is closer
+        l := pivl_lvl_0
+        start_idx := pivl_index_0
+        // Find highest high since the pivot low
+        int dist = bar_index - start_idx
+        if dist > 0
+            float max_val = low
+            for i = 0 to dist - 1
+                max_val := math.max(max_val, high[i])
+            h := max_val
+    ada := start_idx
+
+    if (not na(h)) and (not na(l)) and (close <= h and close >= l) and (overlap or start_idx > wede)
+        // Create Channel
+        boxes.unshift(box.new(start_idx, h, bar_index, l, bgcolor = color.new(chart.fg_color, 90), border_color = na))
+        
+        boxes_u.unshift(box.new(start_idx, h, bar_index, h - 
+        vola, bgcolor = color.new(red, 70), border_color = na))
+        boxes_l.unshift(box.new(start_idx, l + vola, bar_index, l, bgcolor = color.new(green, 70), border_color = na))
+        
+        float centerY = (h + l) / 2
+        centerLines.unshift(line.new(start_idx, centerY, bar_index, centerY, color = color.new(chart.fg_color, 50), width = 1, style = line.style_dashed))
+
+upbreak = 0.0
+downbreak = 0.0
+bool new_breakout = false
+
+// Manage existing boxes
+if boxes.size() > 0
+    for i = boxes.size()-1 to 0
+        box b = boxes.get(i)
+        float top = b.get_top()
+        float bot = b.get_bottom()
+        
+        if close > top
+            // Bullish Breakout
+            upbreak := bot
+            boxes.remove(i)
+            boxes_u.remove(i)
+            boxes_l.remove(i)
+            centerLines.remove(i)
+            
+            if shw_TP1
+                new_breakout := true
+                trade_dir := 1
+                tp3_hit := false
+                float SL = low - volatility * sl_multiplier
+                float TP1_lvl = close + math.abs(close - SL) * tp1_multiplier
+                float TP2_lvl = close + math.abs(close - SL) * tp2_multiplier
+                float TP3_lvl = close + math.abs(close - SL) * tp3_multiplier
+                
+                line.delete(entry_line)
+                label.delete(entry_label)
+                line.delete(sl_line)
+                label.delete(sl_label)
+                line.delete(tp1_line)
+                label.delete(tp1_label)
+                line.delete(tp2_line)
+                label.delete(tp2_label)
+                line.delete(tp3_line)
+                label.delete(tp3_label)
+                
+                entry_line := line.new(bar_index, close, bar_index, close, color = green, width = 3)
+                entry_label := label.new(bar_index, close, text = "Entry ▸ " + str.tostring(close, format.mintick), style = label.style_label_left, color = green, textcolor = color.white)
+
+                sl_line := line.new(bar_index, SL, bar_index, SL, color = color.new(red, 80), width = 3)
+                sl_label := label.new(bar_index, SL, text = "✘ SL ▸ " + str.tostring(SL, format.mintick), style = label.style_label_left, color = color.new(red, 80), textcolor = color.white)
+
+                tp1_line := line.new(bar_index, TP1_lvl, bar_index, TP1_lvl, color = color.new(green, 80), width = 3)
+                tp1_label := label.new(bar_index, TP1_lvl, text = " ✔ TP1 ▸ " + str.tostring(TP1_lvl, format.mintick), style = label.style_label_left, color = color.new(green, 80), textcolor = color.white)
+
+                tp2_line := line.new(bar_index, TP2_lvl, bar_index, TP2_lvl, color = color.new(green, 80), width = 3)
+                tp2_label := label.new(bar_index, TP2_lvl, text = " ✔ TP2 ▸ " + str.tostring(TP2_lvl, format.mintick), style = label.style_label_left, color = color.new(green, 80), textcolor = color.white)
+
+                tp3_line := line.new(bar_index, TP3_lvl, bar_index, TP3_lvl, color = color.new(green, 80), width = 3)
+                tp3_label := label.new(bar_index, TP3_lvl, text = " ✔ TP3 ▸ " + str.tostring(TP3_lvl, format.mintick), style = label.style_label_left, color = color.new(green, 80), textcolor = color.white)
+                
+                linefill.delete(lf1)
+                linefill.delete(lf2)
+                lf1 := linefill.new(entry_line, sl_line, color.new(red, 95))
+                lf2 := linefill.new(entry_line, tp3_line, color.new(green, 95))
+
+        else if close < bot
+            // Bearish Breakout
+            downbreak := top
+            boxes.remove(i)
+            boxes_u.remove(i)
+            boxes_l.remove(i)
+            centerLines.remove(i)
+            
+            if shw_TP1
+                new_breakout := true
+                trade_dir := -1
+                tp3_hit := false
+                float SL = high + volatility * sl_multiplier
+                float TP1_lvl = close - math.abs(close - SL) * tp1_multiplier
+                float TP2_lvl = close - math.abs(close - SL) * tp2_multiplier
+                float TP3_lvl = close - math.abs(close - SL) * tp3_multiplier
+                
+                line.delete(entry_line)
+                label.delete(entry_label)
+                line.delete(sl_line)
+                label.delete(sl_label)
+                line.delete(tp1_line)
+                label.delete(tp1_label)
+                line.delete(tp2_line)
+                label.delete(tp2_label)
+                line.delete(tp3_line)
+                label.delete(tp3_label)
+                
+                entry_line := line.new(bar_index, close, bar_index, close, color = red, width = 3)
+                entry_label := label.new(bar_index, close, text = "Entry ▸ " + str.tostring(close, format.mintick), style = label.style_label_left, color = red, textcolor = color.white)
+
+                sl_line := line.new(bar_index, SL, bar_index, SL, color = color.new(red, 80), width = 3)
+                sl_label := label.new(bar_index, SL, text = "✘ SL ▸ " + str.tostring(SL, format.mintick), style = label.style_label_left, color = color.new(red, 80), textcolor = color.white)
+
+                tp1_line := line.new(bar_index, TP1_lvl, bar_index, TP1_lvl, color = color.new(green, 80), width = 3)
+                tp1_label := label.new(bar_index, TP1_lvl, text = " ✔ TP1 ▸ " + str.tostring(TP1_lvl, format.mintick), style = label.style_label_left, color = color.new(green, 80), textcolor = color.white)
+
+                tp2_line := line.new(bar_index, TP2_lvl, bar_index, TP2_lvl, color = color.new(green, 80), width = 3)
+                tp2_label := label.new(bar_index, TP2_lvl, text = " ✔ TP2 ▸ " + str.tostring(TP2_lvl, format.mintick), style = label.style_label_left, color = color.new(green, 80), textcolor = color.white)
+
+                tp3_line := line.new(bar_index, TP3_lvl, bar_index, TP3_lvl, color = color.new(green, 80), width = 3)
+                tp3_label := label.new(bar_index, TP3_lvl, text = " ✔ TP3 ▸ " + str.tostring(TP3_lvl, format.mintick), style = label.style_label_left, color = color.new(green, 80), textcolor = color.white)
+                
+                linefill.delete(lf1)
+                linefill.delete(lf2)
+                lf1 := linefill.new(entry_line, sl_line, color.new(red, 95))
+                lf2 := linefill.new(entry_line, tp3_line, color.new(green, 95))
+
+        else
+            // Extend
+            b.set_right(bar_index)
+            boxes_u.get(i).set_right(bar_index)
+            boxes_l.get(i).set_right(bar_index)
+            centerLines.get(i).set_x2(bar_index)
+
+if not new_breakout and not tp3_hit
+    line.set_x2(entry_line, bar_index)
+    label.set_x(entry_label, bar_index)
+    line.set_x2(sl_line, bar_index)
+    label.set_x(sl_label, bar_index)
+    line.set_x2(tp1_line, bar_index)
+    label.set_x(tp1_label, bar_index)
+    line.set_x2(tp2_line, bar_index)
+    label.set_x(tp2_label, bar_index)
+    line.set_x2(tp3_line, bar_index)
+    label.set_x(tp3_label, bar_index)
+
+    float tp3_level = line.get_y1(tp3_line)
+    if not na(tp3_level)
+        if trade_dir == 1 and high >= tp3_level
+            tp3_hit := true
+        else if trade_dir == -1 and low <= tp3_level
+            tp3_hit := true
+
+plotshape(upbreak != 0 ? upbreak : na, "Breakout: Bullish Signal", shape.labelup, location.absolute, green, text = "▲", textcolor = chart.fg_color)
+plotshape(downbreak != 0 ? downbreak : na, "Breakout: Bearish Signal", shape.labeldown, location.absolute, red, text = "▼", textcolor = chart.fg_color)
+
+alertcondition(upbreak != 0, "Breakout Bullish", "Bullish Breakout Detected")
+alertcondition(downbreak != 0, "Breakout Bearish", "Bearish Breakout Detected")
+
+float tp1_val = line.get_y1(tp1_line)
+float tp2_val = line.get_y1(tp2_line)
+float tp3_val = line.get_y1(tp3_line)
+float sl_val = line.get_y1(sl_line)
+ 
+bool tp1_hit_cond = false
+bool tp2_hit_cond = false
+bool tp3_hit_cond_alert = false
+bool sl_hit_cond = false
+
+if not na(tp1_val)
+    if trade_dir == 1
+        if high >= tp1_val and high[1] < tp1_val
+            tp1_hit_cond := true
+        if high >= tp2_val and high[1] < tp2_val
+            tp2_hit_cond := true
+        if high >= tp3_val and high[1] < tp3_val
+            tp3_hit_cond_alert := true
+        if low <= sl_val and low[1] > sl_val
+            sl_hit_cond := true
+    else if trade_dir == -1
+        if low <= tp1_val and low[1] > tp1_val
+            tp1_hit_cond := true
+        if low <= tp2_val and low[1] > tp2_val
+            tp2_hit_cond := true
+        if low <= tp3_val and low[1] > tp3_val
+            tp3_hit_cond_alert := true
+        if high >= sl_val and high[1] < sl_val
+            sl_hit_cond := true
+
+alertcondition(tp1_hit_cond, "Breakout TP1 Hit", "Take Profit 1 Hit")
+alertcondition(tp2_hit_cond, "Breakout TP2 Hit", "Take Profit 2 Hit")
+alertcondition(tp3_hit_cond_alert, "Breakout TP3 Hit", "Take Profit 3 Hit")
+alertcondition(sl_hit_cond, "Breakout SL Hit", "Stop Loss Hit")
+
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║ BLOK 2 — Supply Demand Fortress [fob]  (MPL 2.0)                          ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+grp_zone = "2) S/D — Zone Detection"
+impulseLen    = input.int(3, "Min Impulse Candles", 2, 8, group=grp_zone, tooltip="Minimum consecutive candles for impulse move")
+volExpand     = input.float(1.2, "Volume Expansion Factor", 1.0, 3.0, step=0.1, group=grp_zone, tooltip="Volume must exceed SMA * this factor during impulse")
+sdf_maxZones  = input.int(20, "Max Active Zones", 5, 50, group=grp_zone)
+zoneExtendLen = input.int(100, "Zone Extend Bars", 20, 500, group=grp_zone)
+
+grp_sig = "2) S/D — Signal Settings"
+cooldownLen = input.int(15, "Signal Cooldown Bars", 5, 50, group=grp_sig)
+volSmaLen   = input.int(20, "Volume SMA Length", 5, 50, group=grp_sig)
+showTable   = input.bool(true, "Show Info Table", group=grp_sig)
+
+// ─── Neon Colors ───
+neonCyan   = #00d4ff
+neonPink   = #ff2d78
+neonGreen  = #39ff14
+neonPurple = #a855f7
+neonOrange = #ffaa00
+
+// ─── Zone UDT ───
+type Zone
+    int    startBar
+    float  top
+    float  bottom
+    bool   isDemand
+    int    touches
+    int    strength
+    bool   broken
+    box    zoneBox
+    label  infoLabel
+
+// ─── State ───
+var array<Zone> zones = array.new<Zone>()
+var int lastSignalBar = 0
+volSma = ta.sma(volume, volSmaLen)
+volOk  = volume > volSma
+
+// ─── Impulse Detection ───
+bullCandle = close > open
+bearCandle = close < open
+volAbove   = volume > volSma * volExpand
+
+// Count consecutive bullish/bearish candles with expanding volume
+var int bullRun = 0, var int bearRun = 0
+bullRun := bullCandle and volAbove ? bullRun + 1 : 0
+bearRun := bearCandle and volAbove ? bearRun + 1 : 0
+
+bullImpulse = bullRun >= impulseLen and bullRun[1] < impulseLen
+bearImpulse = bearRun >= impulseLen and bearRun[1] < impulseLen
+
+// ─── Zone Creation ───
+if bullImpulse and barstate.isconfirmed
+    originIdx  = bar_index - impulseLen
+    zoneTop    = high[impulseLen]
+    zoneBottom = low[impulseLen]
+    zoneClr    = color.new(neonCyan, 80)
+    zoneBox    = box.new(originIdx, zoneTop, bar_index + zoneExtendLen, zoneBottom, color.new(neonCyan, 60), 1, line.style_solid, extend.none, xloc.bar_index, zoneClr)
+    zoneLabel  = label.new(originIdx, zoneBottom, "D 0T", style=label.style_label_up, color=color.new(neonCyan, 40), textcolor=color.white, size=size.tiny)
+    newZone = Zone.new(originIdx, zoneTop, zoneBottom, true, 0, 100, false, zoneBox, zoneLabel)
+    array.push(zones, newZone)
+
+if bearImpulse and barstate.isconfirmed
+    originIdx  = bar_index - impulseLen
+    zoneTop    = high[impulseLen]
+    zoneBottom = low[impulseLen]
+    zoneClr    = color.new(neonPink, 80)
+    zoneBox    = box.new(originIdx, zoneTop, bar_index + zoneExtendLen, zoneBottom, color.new(neonPink, 60), 1, line.style_solid, extend.none, xloc.bar_index, zoneClr)
+    zoneLabel  = label.new(originIdx, zoneTop, "S 0T", style=label.style_label_down, color=color.new(neonPink, 40), textcolor=color.white, size=size.tiny)
+    newZone = Zone.new(originIdx, zoneTop, zoneBottom, false, 0, 100, false, zoneBox, zoneLabel)
+    array.push(zones, newZone)
+
+// ─── Zone Management ───
+cooldownOk = bar_index - lastSignalBar >= cooldownLen
+var bool bullSig = false, var bool bearSig = false
+bullSig := false, bearSig := false
+
+if array.size(zones) > 0
+    for i = array.size(zones) - 1 to 0
+        z = array.get(zones, i)
+        if z.broken
+            continue
+        // Check touch
+        if z.isDemand and low <= z.top and low >= z.bottom and close > z.top
+            z.touches += 1
+            z.strength := math.max(z.strength - 10, 10)
+            label.set_text(z.infoLabel, "D " + str.tostring(z.touches) + "T")
+            transp = math.round(100 - z.strength * 0.8)
+            box.set_bgcolor(z.zoneBox, color.new(neonCyan, transp))
+            if z.touches == 1 and volOk and cooldownOk and barstate.isconfirmed
+                bullSig := true
+                lastSignalBar := bar_index
+
+        if not z.isDemand and high >= z.bottom and high <= z.top and close < z.bottom
+            z.touches += 1
+            z.strength := math.max(z.strength - 10, 10)
+            label.set_text(z.infoLabel, "S " + str.tostring(z.touches) + "T")
+            transp = math.round(100 - z.strength * 0.8)
+            box.set_bgcolor(z.zoneBox, color.new(neonPink, transp))
+            if z.touches == 1 and volOk and cooldownOk and barstate.isconfirmed
+                bearSig := true
+                lastSignalBar := bar_index
+
+        // Check broken
+        if z.isDemand and close < z.bottom and barstate.isconfirmed
+            z.broken := true
+            box.set_border_color(z.zoneBox, color.new(color.gray, 60))
+            box.set_bgcolor(z.zoneBox, color.new(color.gray, 90))
+
+        if not z.isDemand and close > z.top and barstate.isconfirmed
+            z.broken := true
+            box.set_border_color(z.zoneBox, color.new(color.gray, 60))
+            box.set_bgcolor(z.zoneBox, color.new(color.gray, 90))
+
+// ─── Trim Excess Zones ───
+while array.size(zones) > sdf_maxZones
+    old = array.shift(zones)
+    box.delete(old.zoneBox)
+    label.delete(old.infoLabel)
+
+// ─── Zone Stats ───
+activeDemand = 0, activeSupply = 0, brokenCount = 0
+totalTouches = 0, avgStrength = 0.0, activeCount = 0
+if array.size(zones) > 0
+    for i = 0 to array.size(zones) - 1
+        z = array.get(zones, i)
+        if z.broken
+            brokenCount += 1
+        else if z.isDemand
+            activeDemand += 1
+            totalTouches += z.touches
+            avgStrength += z.strength
+            activeCount += 1
+        else
+            activeSupply += 1
+            totalTouches += z.touches
+            avgStrength += z.strength
+            activeCount += 1
+
+avgStrength := activeCount > 0 ? avgStrength / activeCount : 0.0
+
+// ─── Nearest Zone Detection ───
+var float nearestDemandDist = na, var float nearestSupplyDist = na
+var float nearestDemandTop = na, var float nearestSupplyBot = na
+nearestDemandDist := 99999.0, nearestSupplyDist := 99999.0
+nearestDemandTop := na, nearestSupplyBot := na
+
+if array.size(zones) > 0
+    for i = 0 to array.size(zones) - 1
+        z = array.get(zones, i)
+        if z.broken
+            continue
+        if z.isDemand
+            dist = close - z.top
+            if dist > 0 and dist < nearestDemandDist
+                nearestDemandDist := dist
+                nearestDemandTop := z.top
+        else
+            dist = z.bottom - close
+            if dist > 0 and dist < nearestSupplyDist
+                nearestSupplyDist := dist
+                nearestSupplyBot := z.bottom
+
+// ─── 3-Layer Glow Arrows ───
+plotshape(bullSig, "S/D Buy Glow 1", shape.triangleup, location.belowbar, color.new(neonGreen, 70), size=size.huge)
+plotshape(bullSig, "S/D Buy Glow 2", shape.triangleup, location.belowbar, color.new(neonGreen, 40), size=size.large)
+plotshape(bullSig, "S/D Buy Core",   shape.triangleup, location.belowbar, neonGreen, size=size.normal, text="BUY", textcolor=neonGreen)
+
+plotshape(bearSig, "S/D Sell Glow 1", shape.triangledown, location.abovebar, color.new(neonPink, 70), size=size.huge)
+plotshape(bearSig, "S/D Sell Glow 2", shape.triangledown, location.abovebar, color.new(neonPink, 40), size=size.large)
+plotshape(bearSig, "S/D Sell Core",   shape.triangledown, location.abovebar, neonPink, size=size.normal, text="SELL", textcolor=neonPink)
+
+// ─── Bar Coloring ───
+sigColor = bullSig ? neonGreen : bearSig ? neonPink : na
+barcolor(sigColor)
+
+// ─── Signal Labels ───
+if bullSig
+    label.new(bar_index, low, "▲ Fresh Demand Touch\nVol: " + str.tostring(volume, format.volume), style=label.style_label_up, color=color.new(neonGreen, 20), textcolor=color.white, size=size.small)
+
+if bearSig
+    label.new(bar_index, high, "▼ Fresh Supply Touch\nVol: " + str.tostring(volume, format.volume), style=label.style_label_down, color=color.new(neonPink, 20), textcolor=color.white, size=size.small)
+
+// ─── Info Table ───
+var table infoTbl = table.new(position.top_right, 2, 9, bgcolor=color.new(color.black, 20), border_width=1, border_color=color.new(color.gray, 50))
+
+if showTable and barstate.islast
+    table.cell(infoTbl, 0, 0, "SUPPLY DEMAND FORTRESS", text_color=neonOrange, text_size=size.small, bgcolor=color.new(color.gray, 60))
+    table.cell(infoTbl, 1, 0, "", bgcolor=color.new(color.gray, 60))
+    table.cell(infoTbl, 0, 1, "Demand Zones", text_color=neonCyan, text_size=size.small)
+    table.cell(infoTbl, 1, 1, str.tostring(activeDemand), text_color=color.white, text_size=size.small)
+    table.cell(infoTbl, 0, 2, "Supply Zones", text_color=neonPink, text_size=size.small)
+    table.cell(infoTbl, 1, 2, str.tostring(activeSupply), text_color=color.white, text_size=size.small)
+    table.cell(infoTbl, 0, 3, "Broken Zones", text_color=color.gray, text_size=size.small)
+    table.cell(infoTbl, 1, 3, str.tostring(brokenCount), text_color=color.gray, text_size=size.small)
+    table.cell(infoTbl, 0, 4, "Avg Strength", text_color=neonPurple, text_size=size.small)
+    table.cell(infoTbl, 1, 4, str.tostring(avgStrength, "#") + "%", text_color=avgStrength > 60 ? neonGreen : neonOrange, text_size=size.small)
+
+    table.cell(infoTbl, 0, 5, "Total Touches", text_color=neonPurple, text_size=size.small)
+    table.cell(infoTbl, 1, 5, str.tostring(totalTouches), text_color=color.white, text_size=size.small)
+
+    nearDemStr = not na(nearestDemandTop) and nearestDemandDist < 99999 ? str.tostring(nearestDemandDist, format.mintick) : "—"
+    nearSupStr = not na(nearestSupplyBot) and nearestSupplyDist < 99999 ? str.tostring(nearestSupplyDist, format.mintick) : "—"
+    table.cell(infoTbl, 0, 6, "Near Demand", text_color=neonCyan, text_size=size.small)
+    table.cell(infoTbl, 1, 6, nearDemStr, text_color=neonCyan, text_size=size.small)
+
+    table.cell(infoTbl, 0, 7, "Near Supply", text_color=neonPink, text_size=size.small)
+    table.cell(infoTbl, 1, 7, nearSupStr, text_color=neonPink, text_size=size.small)
+
+    bias = activeDemand > activeSupply ? "BULLISH" : activeSupply > activeDemand ? "BEARISH" : "NEUTRAL"
+    biasClr = activeDemand > activeSupply ? neonGreen : activeSupply > activeDemand ? neonPink : neonOrange
+    table.cell(infoTbl, 0, 8, "Zone Bias", text_color=color.white, text_size=size.small, bgcolor=color.new(color.gray, 60))
+    table.cell(infoTbl, 1, 8, bias, text_color=biasClr, text_size=size.small, bgcolor=color.new(color.gray, 60))
+
+// ─── Alerts (JSON webhooks) ───
+if bullSig
+    alert('{"indicator":"SDF","signal":"BUY","action":"demand_touch","ticker":"' + syminfo.ticker + '","price":' + str.tostring(close) + ',"time":"' + str.tostring(time) + '"}', alert.freq_once_per_bar)
+
+if bearSig
+    alert('{"indicator":"SDF","signal":"SELL","action":"supply_touch","ticker":"' + syminfo.ticker + '","price":' + str.tostring(close) + ',"time":"' + str.tostring(time) + '"}', alert.freq_once_per_bar)
+
+// ─── Alert Conditions ───
+alertcondition(bullSig,        "SDF Demand Signal",       "Supply Demand Fortress BUY on {{ticker}} at {{close}} [{{interval}}]")
+alertcondition(bearSig,        "SDF Supply Signal",       "Supply Demand Fortress SELL on {{ticker}} at {{close}} [{{interval}}]")
+alertcondition(bullImpulse,    "SDF Bull Impulse",        "Supply Demand Fortress Bullish impulse detected on {{ticker}} [{{interval}}]")
+alertcondition(bearImpulse,    "SDF Bear Impulse",        "Supply Demand Fortress Bearish impulse detected on {{ticker}} [{{interval}}]")
+alertcondition(bullSig or bearSig, "SDF Any Touch Signal", "Supply Demand Fortress Zone touch on {{ticker}} at {{close}} [{{interval}}]")
+alertcondition(volOk,          "SDF Volume Above Avg",    "Supply Demand Fortress Volume spike on {{ticker}} [{{interval}}]")
+alertcondition(bullSig and volOk, "SDF Strong Demand",    "Supply Demand Fortress Strong demand on {{ticker}} at {{close}} [{{interval}}]")
+alertcondition(bearSig and volOk, "SDF Strong Supply",    "Supply Demand Fortress Strong supply on {{ticker}} at {{close}} [{{interval}}]")
+alertcondition(bullImpulse or bearImpulse, "SDF Any Impulse", "Supply Demand Fortress Impulse on {{ticker}} [{{interval}}]")
+
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║ BLOK 3 — EQH/EQL Liquidity Zones [LuxAlgo]  (© LuxAlgo, CC BY-NC-SA 4.0)  ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+const string EQH_G1 = "3) EQH/EQL — Liquidity Detection"
+const string EQH_G2 = "3) EQH/EQL — Visuals"
+const color BULL_COLOR = #089981
+const color BEAR_COLOR = #f23645
+
+int leftLenInput    = input.int(10, "Pivot Left Length", minval = 1, group = EQH_G1, tooltip = "Number of bars to the left required for a pivot.")
+int rightLenInput   = input.int(2, "Pivot Right Length", minval = 1, group = EQH_G1, tooltip = "Number of bars to the right required for a pivot.")
+float thresholdPct  = input.float(0.03, "Equality Threshold (%)", minval = 0, step = 0.01, group = EQH_G1, tooltip = "Maximum percentage difference to consider two highs/lows 'equal'.")
+int eqh_maxZones    = input.int(60, "Max Active Zones", minval = 1, maxval = 100, group = EQH_G1, tooltip = "Maximum number of active (unswept) liquidity lines to track. Increase for 1m charts.")
+
+color eqh_bull      = input.color(BULL_COLOR, "Bullish Zone Color", group = EQH_G2)
+color eqh_bear      = input.color(BEAR_COLOR, "Bearish Zone Color", group = EQH_G2)
+int zoneTransp      = input.int(85, "Zone Transparency", minval = 0, maxval = 100, group = EQH_G2)
+bool showMidline    = input.bool(false, "Show Midline", group = EQH_G2)
+color midlineColor  = input.color(#787b86, "Midline Color", group = EQH_G2)
+bool showVolume     = input.bool(true, "Show Volume", group = EQH_G2)
+bool deleteOnSweep  = input.bool(false, "Delete on Sweep", group = EQH_G2)
+
+type LiquidityZone
+    box   id
+    line  midline
+    label lbl
+    label b1     
+    label b2     
+    label v1     
+    label v2     
+    float sweepLevel
+    float totalVol 
+    int   createdIdx 
+    bool  isHigh
+    bool  isSwept
+
+type PivotPoint
+    float price
+    int   idx
+    float vol
+
+var activeZones     = array.new<LiquidityZone>()
+var historicalHighs = array.new<PivotPoint>()
+var historicalLows  = array.new<PivotPoint>()
+
+f_formatVol(float v) =>
+    string res = ""
+    if v >= 1000000
+        res := str.format("{0,number,#.#}M", v / 1000000)
+    else if v >= 1000
+        res := str.format("{0,number,#.#}K", v / 1000)
+    else
+        res := str.tostring(v, "#")
+    res
+
+method update(LiquidityZone zone, bool deleteOnSweep) =>
+    bool shouldRemove = false
+    if not zone.isSwept
+        // Extend to current bar
+        box.set_right(zone.id, bar_index)
+        if not na(zone.midline)
+            line.set_x2(zone.midline, bar_index)
+        label.set_x(zone.lbl, bar_index)
+        
+        // Sweep check starts the bar AFTER confirmation to handle 1m volatility
+        if bar_index > zone.createdIdx
+            bool sweepOccurred = zone.isHigh ? high > zone.sweepLevel : low < zone.sweepLevel
+            
+            if sweepOccurred
+                zone.isSwept := true
+                shouldRemove := true
+                if deleteOnSweep
+                    box.delete(zone.id)
+                    line.delete(zone.midline)
+                    label.delete(zone.lbl)
+                    label.delete(zone.b1)
+                    label.delete(zone.b2)
+                    label.delete(zone.v1)
+                    label.delete(zone.v2)
+                else
+                    box.set_bgcolor(zone.id, color.new(chart.fg_color, 95))
+                    box.set_border_color(zone.id, color.new(chart.fg_color, 80))
+                    if not na(zone.midline)
+                        line.set_color(zone.midline, color.new(chart.fg_color, 80))
+                    
+                    label.set_textcolor(zone.lbl, color.new(chart.fg_color, 75))
+                    string volStr = showVolume ? str.format(" ({0})", f_formatVol(zone.totalVol)) : ""
+                    label.set_text(zone.lbl, "Swept " + (zone.isHigh ? "EQH" : "EQL") + volStr)
+                    
+                    label.set_color(zone.b1, color.new(chart.fg_color, 85))
+                    label.set_color(zone.b2, color.new(chart.fg_color, 85))
+                    label.set_text(zone.v1, "")
+                    label.set_text(zone.v2, "")
+    
+    shouldRemove
+
+f_consolidateLabels(array<LiquidityZone> zones) =>
+    int sz = zones.size()
+    if sz > 0
+        for i = 0 to sz - 1
+            LiquidityZone z = zones.get(i)
+            if not z.isSwept
+                label.set_text(z.lbl, "")
+        
+        array<int> processed = array.new<int>()
+        for i = 0 to sz - 1
+            if processed.includes(i) or zones.get(i).isSwept
+                continue
+            
+            LiquidityZone base = zones.get(i)
+            processed.push(i)
+            float clusterVol = base.totalVol
+            int clusterCount = 1
+            
+            if i < sz - 1
+                for j = i + 1 to sz - 1
+                    if processed.includes(j)
+                        continue
+                    
+                    LiquidityZone comp = zones.get(j)
+                    if comp.isSwept
+                        continue
+                        
+                    if base.isHigh == comp.isHigh and math.abs(base.sweepLevel - comp.sweepLevel) / base.sweepLevel * 100 <= thresholdPct * 3
+                        clusterVol += comp.totalVol
+                        clusterCount += 1
+                        processed.push(j)
+            
+            string typeStr  = base.isHigh ? "EQH" : "EQL"
+            string countStr = clusterCount > 1 ? str.format("{0}x ", clusterCount) : ""
+            string volStr   = showVolume ? str.format(" ({0})", f_formatVol(clusterVol)) : ""
+            label.set_text(base.lbl, countStr + typeStr + volStr)
+
+float pH = ta.pivothigh(leftLenInput, rightLenInput)
+float pL = ta.pivotlow(leftLenInput, rightLenInput)
+
+// Handle Highs (EQH)
+if not na(pH)
+    int currentPivotIdx = bar_index - rightLenInput
+    float currentVol = volume[rightLenInput]
+    
+    if historicalHighs.size() > 0
+        for i = 0 to historicalHighs.size() - 1
+            PivotPoint prev = historicalHighs.get(i)
+            float diff = math.abs(pH - prev.price) / prev.price * 100
+            
+            if diff <= thresholdPct
+                float top    = math.max(pH, prev.price)
+                float bottom = math.min(pH, prev.price)
+                float mid    = (top + bottom) / 2
+                float totalVol = prev.vol + currentVol
+                
+                box b = box.new(prev.idx, top, bar_index, bottom, border_color = eqh_bear, bgcolor = color.new(eqh_bear, zoneTransp))
+                line ml = showMidline ? line.new(prev.idx, mid, bar_index, mid, color = midlineColor, style = line.style_dashed) : na
+                
+                label lb = label.new(bar_index, mid, "", color = #00000000, textcolor = eqh_bear, style = label.style_label_left, size = size.small)
+                label b1 = label.new(prev.idx, prev.price, "", color = eqh_bear, style = label.style_circle, size = size.small)
+                label b2 = label.new(currentPivotIdx, pH, "", color = eqh_bear, style = label.style_circle, size = size.small)
+                label v1 = showVolume ? label.new(prev.idx, prev.price, f_formatVol(prev.vol), color = #00000000, textcolor = eqh_bear, style = label.style_label_down, size = size.small) : na
+                label v2 = showVolume ? label.new(currentPivotIdx, pH, f_formatVol(currentVol), color = #00000000, textcolor = eqh_bear, style = label.style_label_down, size = size.small) : na
+                
+                activeZones.push(LiquidityZone.new(b, ml, lb, b1, b2, v1, v2, top, totalVol, bar_index, true, false))
+                break 
+    
+    historicalHighs.unshift(PivotPoint.new(pH, currentPivotIdx, currentVol))
+    if historicalHighs.size() > 50
+        historicalHighs.pop()
+
+// Handle Lows (EQL)
+if not na(pL)
+    int currentPivotIdx = bar_index - rightLenInput
+    float currentVol = volume[rightLenInput]
+    
+    if historicalLows.size() > 0
+        for i = 0 to historicalLows.size() - 1
+            PivotPoint prev = historicalLows.get(i)
+            float diff = math.abs(pL - prev.price) / prev.price * 100
+            
+            if diff <= thresholdPct
+                float top    = math.max(pL, prev.price)
+                float bottom = math.min(pL, prev.price)
+                float mid    = (top + bottom) / 2
+                float totalVol = prev.vol + currentVol
+                
+                box b = box.new(prev.idx, top, bar_index, bottom, border_color = eqh_bull, bgcolor = color.new(eqh_bull, zoneTransp))
+                line ml = showMidline ? line.new(prev.idx, mid, bar_index, mid, color = midlineColor, style = line.style_dashed) : na
+                
+                label lb = label.new(bar_index, mid, "", color = #00000000, textcolor = eqh_bull, style = label.style_label_left, size = size.small)
+                label b1 = label.new(prev.idx, prev.price, "", color = eqh_bull, style = label.style_circle, size = size.small)
+                label b2 = label.new(currentPivotIdx, pL, "", color = eqh_bull, style = label.style_circle, size = size.small)
+                label v1 = showVolume ? label.new(prev.idx, prev.price, f_formatVol(prev.vol), color = #00000000, textcolor = eqh_bull, style = label.style_label_up, size = size.small) : na
+                label v2 = showVolume ? label.new(currentPivotIdx, pL, f_formatVol(currentVol), color = #00000000, textcolor = eqh_bull, style = label.style_label_up, size = size.small) : na
+                
+                activeZones.push(LiquidityZone.new(b, ml, lb, b1, b2, v1, v2, bottom, totalVol, bar_index, false, false))
+                break
+    
+    historicalLows.unshift(PivotPoint.new(pL, currentPivotIdx, currentVol))
+    if historicalLows.size() > 50
+        historicalLows.pop()
+
+if activeZones.size() > 0
+    // 1. Process active updates and identify swept zones
+    for i = activeZones.size() - 1 to 0
+        LiquidityZone zone = activeZones.get(i)
+        bool swept = zone.update(deleteOnSweep)
+        if swept
+            activeZones.remove(i)
+    
+    // 2. Enforce limit by removing OLDEST zones only if still over capacity
+    while activeZones.size() > eqh_maxZones
+        activeZones.remove(0)
+    
+    // 3. Consolidate labels for remaining live zones
+    if activeZones.size() > 0
+        f_consolidateLabels(activeZones)
+
+
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║ BLOK 4 — CRANK [HIGH VOLTAGE]  (© FXProSystems.com)                       ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+g_trend = "4) CRANK — HIGH VOLTAGE"
+src = input.source(close, "Source", group=g_trend)
+fastLen = input.int(11, "Fast EMA Length", minval=2, group=g_trend)
+slowLen = input.int(28, "Slow EMA Length", minval=3, group=g_trend)
+basisLen = input.int(56, "Basis EMA Length", minval=5, group=g_trend)
+normLen = input.int(56, "Normalization Length", minval=10, group=g_trend)
+normMult = input.float(1.6, "Normalization Multiplier", minval=0.1, step=0.1, group=g_trend)
+normThreshold = input.float(0.2, "Normalized Threshold", minval=0.1, step=0.1, group=g_trend)
+
+g_volume = "4) CRANK — Volume Adjustment"
+volLen = input.int(8, "Volume RSI Length", minval=2, group=g_volume)
+volImpact = input.float(1, "Volume Impact (0-1)", minval=0.0, maxval=1.0, step=0.05, group=g_volume)
+
+g_cci = "4) CRANK — CCI Filter"
+useCCI = input.bool(true, "Use CCI Filter", group=g_cci)
+cciLen = input.int(28, "CCI Length", minval=5, group=g_cci)
+cciUpper = input.float(100, "CCI Upper Threshold", step=5, group=g_cci)
+cciLower = input.float(-50, "CCI Lower Threshold", step=5, group=g_cci)
+
+g_visual = "4) CRANK — Display"
+showBands = input.bool(true, "Show Volume Bands", group=g_visual)
+showCandles = input.bool(false, "Color Candles", group=g_visual, tooltip="O'chirilgan, chunki S/D blok ham nomzodlarni bo'yaydi. Yoqsangiz ikkalasi ustma-ust tushishi mumkin.")
+showSignals = input.bool(true, "Show Trend Signals", group=g_visual)
+lineWidth = input.int(2, "Trend Line Width", minval=1, maxval=5, group=g_visual)
+bandOpacity = input.int(85, "Band Opacity", minval=50, maxval=95, group=g_visual)
+
+g_colors = "4) CRANK — Colors"
+bullColor = input.color(color.new(#00C389, 0), "Bull Color", group=g_colors)
+bearColor = input.color(color.new(#FF3562, 0), "Bear Color", group=g_colors)
+neutralColor = input.color(color.new(#A0A0A0, 60), "Neutral Color", group=g_colors)
+
+trendDirectionEMA(series float src, simple int fastLength, simple int slowLength) =>
+    fastEMA = ta.ema(src, fastLength)
+    slowEMA = ta.ema(src, slowLength)
+    fastEMA > slowEMA ? 1 : -1
+
+volumeRSI(series float volume, simple int length) =>
+    vol_rsi = ta.rsi(volume, length)
+    vol_rsi / 50
+
+volumeAdjustedNormalization(series float src, series float basis, simple int length,
+                            float mult, series float volRatio, float volImpact) =>
+    volFactor = volImpact > 0 ? 1 + (volRatio - 1) * volImpact : 1
+    dev = src - basis
+    rawNormalized = dev / (ta.stdev(src, length) * mult)
+    rawNormalized * volFactor
+
+cci(series float src, simple int length) =>
+    ta.cci(src, length)
+
+cciThresholdDetector(series float cciVal, float upperThreshold, float lowerThreshold) =>
+    isBullish = cciVal > upperThreshold
+    isBearish = cciVal < lowerThreshold
+    isNeutral = cciVal >= lowerThreshold and cciVal <= upperThreshold
+    [isBullish, isBearish, isNeutral]
+
+basis = ta.ema(src, basisLen)
+emaDir = trendDirectionEMA(src, fastLen, slowLen)
+
+volRatioRaw = volumeRSI(volume, volLen)
+volRatio = na(volRatioRaw) ? 1.0 : volRatioRaw
+volRatio := nz(volRatio, 1.0)
+
+norm = volumeAdjustedNormalization(src, basis, normLen, normMult, volRatio, volImpact)
+
+cciVal = cci(src, cciLen)
+[cciBull, cciBear, _] = cciThresholdDetector(cciVal, cciUpper, cciLower)
+
+normBull = norm > normThreshold
+normBear = norm < -normThreshold
+
+var int trendState = 0
+if barstate.isfirst
+    trendState := emaDir
+else
+    if emaDir == 1 and normBull and (not useCCI or cciBull)
+        trendState := 1
+    else if emaDir == -1 and normBear and (not useCCI or cciBear)
+        trendState := -1
+    else
+        trendState := nz(trendState[1], emaDir)
+
+strengthRaw = math.abs(norm) / math.max(normThreshold, 0.0001)
+strength = math.min(strengthRaw, 1.0)
+
+trendColor = trendState == 1 ? color.from_gradient(strength, 0, 1, color.new(bullColor, 80), bullColor) :
+     trendState == -1 ? color.from_gradient(strength, 0, 1, color.new(bearColor, 80), bearColor) :
+     neutralColor
+
+// Volume-adjusted bands 
+stdevVal = ta.stdev(src, normLen)
+volFactor = volImpact > 0 ? 1 + (volRatio - 1) * volImpact : 1
+band = stdevVal * normMult * volFactor
+upperBand = basis + band
+lowerBand = basis - band
+
+plotTrend = plot(basis, "CRANK Trend Basis", color=trendColor, linewidth=lineWidth)
+plotUpper = plot(showBands ? upperBand : na, "CRANK Upper Band", color=color.new(trendColor, 100))
+plotLower = plot(showBands ? lowerBand : na, "CRANK Lower Band", color=color.new(trendColor, 100))
+fill(plotUpper, plotLower, color.new(trendColor, bandOpacity), title="CRANK Volume Bands")
+
+plotcandle(showCandles ? open : na, showCandles ? high : na, showCandles ? low : na, showCandles ? close : na,
+    title="CRANK Trend Candles", color=trendColor, wickcolor=trendColor, bordercolor=trendColor, force_overlay=true)
+
+bullSignal = trendState == 1 and trendState[1] == -1
+bearSignal = trendState == -1 and trendState[1] == 1
+
+if showSignals and bullSignal
+    label.new(bar_index, low, "BULL", style=label.style_triangleup, color=bullColor, textcolor=color.white, size=size.tiny)
+if showSignals and bearSignal
+    label.new(bar_index, high, "BEAR", style=label.style_triangledown, color=bearColor, textcolor=color.white, size=size.tiny)
+
+plot(norm, "CRANK Vol-Adj Norm", display=display.data_window)
+plot(cciVal, "CRANK CCI", display=display.data_window)
+
+alertcondition(bullSignal, title="CRANK Bullish", message="CRANK Trend Follower: Bullish trend change")
+alertcondition(bearSignal, title="CRANK Bearish", message="CRANK Trend Follower: Bearish trend change")
+
+// Watermark
+var table Watermark = table.new(position.bottom_right, 1, 2, border_width=3)
+if barstate.islast
+    table.cell(Watermark, 0, 0, text='FXProSystems.com', text_color=color.lime, text_size=size.small)
+    table.cell(Watermark, 0, 1, text='https://fxprosystems.com/', text_color=color.lime, text_size=size.small)
